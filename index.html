@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="th" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ลำไย ลำพูน Next - Supply Chain Management</title>
+  
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+  
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  
+  <script>
+    Chart.register(ChartDataLabels);
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { 
+        extend: { 
+          fontFamily: { sans: ['Kanit', 'sans-serif'] }, 
+          colors: { 
+            primary: { 50: '#f0fdf4', 500: '#22c55e', 600: '#16a34a', 700: '#15803d' }, 
+            dark: { bg: '#0f172a', card: '#1e293b' } 
+          } 
+        } 
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Kanit', sans-serif; overflow: hidden; }
+    .loader-backdrop { backdrop-filter: blur(4px); }
+    input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .table-container { max-width: 100%; overflow-x: auto; }
+    .table-container th, .table-container td { white-space: nowrap; padding: 10px 15px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+    .dark .table-container th, .dark .table-container td { border-bottom-color: #334155; }
+    .nav-active { background-color: rgba(34, 197, 94, 0.1); color: #16a34a; font-weight: 500; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-dark-bg dark:text-slate-200 flex flex-col h-screen">
+
+  <div id="loader" class="fixed inset-0 z-[100] flex items-center justify-center bg-white/80 dark:bg-slate-900/80 loader-backdrop hidden">
+    <div class="flex flex-col items-center">
+      <div class="w-16 h-16 border-4 border-primary-500 border-t-transparent rounded-full animate-spin"></div>
+      <p class="mt-4 font-medium text-primary-600">กำลังประมวลผลข้อมูล...</p>
+    </div>
+  </div>
+
+  <div id="login-modal" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 hidden backdrop-blur-sm">
+    <div class="bg-white dark:bg-dark-card p-8 rounded-2xl shadow-xl w-full max-w-md m-4 relative animate-fade-in">
+      <button onclick="closeLoginModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-white text-xl"><i class="fas fa-times"></i></button>
+      <div class="text-center mb-8">
+        <h1 class="text-2xl font-bold text-slate-800 dark:text-white">เข้าสู่ระบบใช้งานระบบ</h1>
+        <p class="text-slate-500 dark:text-slate-400">ระบุชื่อผู้ใช้เพื่อเข้าถึงเมนูส่วนตัว</p>
+      </div>
+      <form onsubmit="handleLogin(event)">
+        <div class="mb-4">
+          <label class="block text-sm font-medium mb-2">ชื่อผู้ใช้งาน (Username)</label>
+          <input type="text" id="login-username" required class="w-full p-3 rounded-xl border dark:bg-slate-700 outline-none border-slate-200 dark:border-slate-600">
+        </div>
+        <div class="mb-6">
+          <label class="block text-sm font-medium mb-2">รหัสผ่าน (Password)</label>
+          <input type="password" id="login-password" required class="w-full p-3 rounded-xl border dark:bg-slate-700 outline-none border-slate-200 dark:border-slate-600">
+        </div>
+        <button type="submit" class="w-full py-3 bg-primary-600 text-white rounded-xl font-medium shadow-md hover:bg-primary-700 transition-colors">เข้าสู่ระบบ</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="admin-edit-modal" class="fixed inset-0 z-[70] bg-black/60 hidden items-center justify-center backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-dark-card p-6 rounded-2xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col relative animate-fade-in">
+      <button onclick="closeAdminEditModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-white text-xl"><i class="fas fa-times"></i></button>
+      <h2 id="admin-edit-title" class="text-xl font-bold mb-4 border-b pb-2 text-primary-600">แก้ไขข้อมูลระบบ</h2>
+      <form id="admin-edit-form" onsubmit="handleAdminSave(event)" class="overflow-y-auto flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 my-2 pr-2"></form>
+      <div class="flex gap-3 justify-end mt-4 pt-4 border-t border-slate-100 dark:border-slate-700">
+        <button onclick="closeAdminEditModal()" class="px-5 py-2 rounded-xl border font-medium hover:bg-slate-50 dark:hover:bg-slate-800 dark:border-slate-600 transition">ยกเลิก</button>
+        <button onclick="document.getElementById('admin-edit-form').requestSubmit()" class="px-5 py-2 bg-primary-600 text-white rounded-xl font-medium hover:bg-primary-700 transition shadow">บันทึกข้อมูล</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="flex-1 flex flex-col overflow-hidden">
+    
+    <header class="bg-white dark:bg-dark-card shadow-sm z-30 flex justify-between items-center p-4 h-[60px] border-b border-slate-100 dark:border-slate-700">
+      <div class="flex items-center gap-4">
+        <button onclick="toggleSidebar()" class="md:hidden text-2xl text-slate-600 dark:text-slate-300"><i class="fas fa-bars"></i></button>
+        <h1 class="font-bold text-xl text-primary-600 flex items-center gap-2"><i class="fas fa-leaf"></i> ลำไย ลำพูน Next</h1>
+      </div>
+      <div class="flex items-center gap-4">
+        <button id="btn-show-login" onclick="showLoginModal()" class="px-4 py-2 bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400 rounded-lg font-medium text-sm hover:bg-primary-100 transition-colors">เข้าสู่ระบบ</button>
+        <div id="user-display" class="hidden flex items-center gap-3">
+          <span id="user-info" class="text-sm font-medium text-slate-600 dark:text-slate-300"></span>
+          <button onclick="logout()" class="text-red-500 text-sm border border-red-200 dark:border-red-800 px-3 py-1 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 transition">ออกจากระบบ</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden">
+      
+      <nav id="sidebar" class="fixed md:static inset-y-0 left-0 w-64 bg-white dark:bg-dark-card shadow-md z-40 transform -translate-x-full md:translate-x-0 transition-transform duration-300 flex flex-col p-4 space-y-1 border-r border-slate-100 dark:border-slate-700">
+        <a href="#" onclick="navigate('dashboard')" id="nav-dashboard" class="flex items-center gap-3 p-3 rounded-xl nav-link nav-active"><i class="fas fa-chart-pie w-5"></i> Dashboard รวม</a>
+        <a href="#" onclick="navigate('supplyForm')" id="nav-supplyForm" class="flex items-center gap-3 p-3 rounded-xl nav-link auth-menu role-farmer hidden"><i class="fas fa-tractor w-5"></i> บันทึกข้อมูลผลผลิต</a>
+        <a href="#" onclick="navigate('demandForm')" id="nav-demandForm" class="flex items-center gap-3 p-3 rounded-xl nav-link auth-menu role-buyer hidden"><i class="fas fa-store w-5"></i> บันทึกความต้องการซื้อ</a>
+        <a href="#" onclick="navigate('priceForm')" id="nav-priceForm" class="flex items-center gap-3 p-3 rounded-xl nav-link auth-menu role-buyer hidden"><i class="fas fa-tags w-5"></i> อัปเดตราคาตลาดประจำวัน</a>
+        <a href="#" onclick="navigate('announcementForm')" id="nav-announcementForm" class="flex items-center gap-3 p-3 rounded-xl nav-link auth-menu role-officer hidden"><i class="fas fa-bullhorn w-5"></i> ส่งประกาศและแจ้งเตือน</a>
+        <a href="#" onclick="navigate('adminPanel')" id="nav-adminPanel" class="flex items-center gap-3 p-3 rounded-xl nav-link auth-menu role-admin hidden"><i class="fas fa-user-shield w-5"></i> แผงควบคุมระบบ (Admin)</a>
+        <a href="#" onclick="navigate('telegramGuide')" id="nav-telegramGuide" class="flex items-center gap-3 p-3 rounded-xl nav-link text-slate-600 dark:text-slate-300"><i class="fab fa-telegram w-5"></i> คู่มือระบบแจ้งเตือน</a>
+        
+        <div class="mt-auto pt-4 border-t border-slate-100 dark:border-slate-700">
+          <button onclick="toggleDarkMode()" class="w-full p-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium flex items-center justify-center gap-2 hover:bg-slate-200 dark:hover:bg-slate-700 transition"><i class="fas fa-adjust"></i> สลับโหมดกลางวัน/กลางคืน</button>
+        </div>
+      </nav>
+
+      <main class="flex-1 overflow-y-auto p-4 md:p-6 bg-slate-50 dark:bg-dark-bg w-full">
+        
+        <section id="dashboard" class="page-view block animate-fade-in">
+          <div class="mb-6 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-2xl p-4">
+            <h3 class="text-blue-700 dark:text-blue-400 font-bold mb-3 flex items-center gap-2"><i class="fas fa-bullhorn"></i> ข่าวสารและประกาศสถานการณ์เร่งด่วน</h3>
+            <div id="announcement-list" class="space-y-3">
+              <p class="text-sm text-slate-500 italic">ไม่มีประกาศสถานการณ์ในขณะนี้</p>
+            </div>
+          </div>
+
+          <div class="flex justify-between items-center mb-6">
+            <h2 class="text-2xl font-bold">ข้อมูลสรุป Supply Chain</h2>
+            <button onclick="loadDashboardData()" class="px-3 py-1 bg-white border rounded shadow-sm text-sm dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"><i class="fas fa-sync-alt mr-1"></i> รีเฟรช</button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="bg-white dark:bg-dark-card p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+              <h3 class="font-bold mb-4 text-slate-700 dark:text-slate-300 text-center">Demand vs Supply (รูดร่วง)</h3>
+              <div class="h-64 relative"><canvas id="chartSep"></canvas></div>
+            </div>
+            <div class="bg-white dark:bg-dark-card p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+              <h3 class="font-bold mb-4 text-slate-700 dark:text-slate-300 text-center">Demand vs Supply (สดช่อ)</h3>
+              <div class="h-64 relative"><canvas id="chartBunch"></canvas></div>
+            </div>
+          </div>
+          
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="bg-white dark:bg-dark-card p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+              <h3 class="font-bold mb-4 text-orange-600 text-center">ราคารับซื้อเฉลี่ย: รูดร่วง (แยกเกรด)</h3>
+              <div class="h-80 relative"><canvas id="chartPriceSep"></canvas></div>
+            </div>
+            <div class="bg-white dark:bg-dark-card p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+              <h3 class="font-bold mb-4 text-pink-600 text-center">ราคารับซื้อเฉลี่ย: สดช่อ (แยกเกรด)</h3>
+              <div class="h-80 relative"><canvas id="chartPriceBunch"></canvas></div>
+            </div>
+          </div>
+          
+          <div class="bg-white dark:bg-dark-card p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 mb-6">
+            <h3 class="font-bold mb-4 text-slate-700 dark:text-slate-300 text-center">พื้นที่คาดการณ์ใส่สารกระตุ้นการออกดอกรายสัปดาห์ (ไร่)</h3>
+            <div class="h-64 relative"><canvas id="chartStimulant"></canvas></div>
+          </div>
+        </section>
+
+        <section id="supplyForm" class="page-view hidden animate-fade-in">
+          <div class="max-w-4xl mx-auto bg-white dark:bg-dark-card p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700">
+            <h2 class="text-2xl font-bold mb-6 border-b pb-4 text-primary-600"><i class="fas fa-tractor mr-2"></i> บันทึกข้อมูลผลผลิตและพื้นที่เพาะปลูก</h2>
+            <form onsubmit="handleFormSubmit(event, 'saveSupply')">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                <div>
+                  <label class="block text-sm font-medium mb-1">ชื่อ-นามสกุล เกษตรกร</label>
+                  <input type="text" name="farmerName" id="f-name" required class="w-full p-2.5 rounded-lg border dark:bg-slate-800 outline-none border-slate-200 dark:border-slate-600">
+                </div>
+                <div class="flex items-center h-full pt-6">
+                  <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="isGAP" class="sr-only peer">
+                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
+                    <span class="ml-3 text-sm font-medium text-slate-700 dark:text-slate-300">สวนผ่านการรับรองมาตรฐาน GAP</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="p-4 bg-slate-50 dark:bg-slate-800 rounded-xl mb-6 border border-primary-100 dark:border-primary-900">
+                <h3 class="font-bold mb-4 text-primary-700 dark:text-primary-400">1. ข้อมูลขนาดพื้นที่และคำนวณโควตาผลผลิต</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
+                  <div class="p-4 bg-white dark:bg-slate-700 rounded-lg border dark:border-slate-600">
+                    <p class="font-bold mb-2 flex justify-between"><span>ผลผลิตในฤดู (มิ.ย.-ก.ย.)</span> <span class="text-xs text-slate-400 font-normal">เกณฑ์ 1,000 กก./ไร่</span></p>
+                    <div class="flex gap-2 mb-2">
+                      <div class="flex-1"><label class="text-[10px] uppercase text-slate-400">จำนวนไร่</label><input type="number" id="inSeasonRai" name="inSeasonRai" oninput="calculateYield()" placeholder="0" class="w-full p-2 rounded border dark:bg-slate-800 dark:border-slate-600"></div>
+                      <div class="flex-1"><label class="text-[10px] uppercase text-slate-400">จำนวนงาน</label><input type="number" id="inSeasonNgan" name="inSeasonNgan" oninput="calculateYield()" placeholder="0" class="w-full p-2 rounded border dark:bg-slate-800 dark:border-slate-600"></div>
+                    </div>
+                    <label class="text-xs text-slate-500 dark:text-slate-400">วันที่คาดว่าจะใส่สาร (ในฤดู)</label><input type="date" name="stimulantDateIn" class="w-full p-2 rounded border dark:bg-slate-800 dark:border-slate-600 text-sm mt-1">
+                  </div>
+                  <div class="p-4 bg-white dark:bg-slate-700 rounded-lg border dark:border-slate-600">
+                    <p class="font-bold mb-2 flex justify-between"><span>ผลผลิตนอกฤดู (ต.ค.-พ.ค.)</span> <span class="text-xs text-slate-400 font-normal">เกณฑ์ 1,350 กก./ไร่</span></p>
+                    <div class="flex gap-2 mb-2">
+                      <div class="flex-1"><label class="text-[10px] uppercase text-slate-400">จำนวนไร่</label><input type="number" id="offSeasonRai" name="offSeasonRai" oninput="calculateYield()" placeholder="0" class="w-full p-2 rounded border dark:bg-slate-800 dark:border-slate-600"></div>
+                      <div class="flex-1"><label class="text-[10px] uppercase text-slate-400">จำนวนงาน</label><input type="number" id="offSeasonNgan" name="offSeasonNgan" oninput="calculateYield()" placeholder="0" class="w-full p-2 rounded border dark:bg-slate-800 dark:border-slate-600"></div>
+                    </div>
+                    <label class="text-xs text-slate-500 dark:text-slate-400">วันที่คาดว่าจะใส่สาร (นอกฤดู)</label><input type="date" name="stimulantDateOff" class="w-full p-2 rounded border dark:bg-slate-800 dark:border-slate-600 text-sm mt-1">
+                  </div>
+                </div>
+                
+                <div class="flex justify-between items-center pt-2 border-t border-dashed border-primary-200 dark:border-slate-600">
+                  <span class="font-bold text-slate-600 dark:text-slate-300">รวมยอดผลผลิตคำนวณ (Quota):</span>
+                  <span class="text-xl font-bold text-primary-600"><span id="calculatedYieldDisplay">0</span> กิโลกรัม</span>
+                  <input type="hidden" name="calculatedYield" id="calculatedYield" value="0">
+                </div>
+              </div>
+
+              <div class="mb-6">
+                <label class="block text-sm font-bold mb-1 text-red-600">2. ประมาณการช่วงเก็บเกี่ยวผลผลิตที่จะออกสู่ตลาดรายเดือน (กก.)</label>
+                <p class="text-xs text-slate-500 mb-4">* ระบุจำนวนผลผลิตที่จะออกในแต่ละเดือน (รวมทั้งหมดต้องไม่เกินยอดคำนวณด้านบน)</p>
+                <div class="grid grid-cols-3 md:grid-cols-6 gap-3" id="supply-month-inputs"></div>
+              </div>
+              
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 bg-slate-50 dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div class="md:col-span-2">
+                   <h3 class="font-bold mb-3 text-sm italic text-slate-500">ที่ตั้งแปลงปลูกและรูปแบบการขาย</h3>
+                </div>
+                <div>
+                  <label class="block text-sm font-medium mb-1">รูปแบบการขายที่ถนัด</label>
+                  <select name="saleType" class="w-full p-2.5 border rounded-lg dark:bg-slate-900 bg-white dark:border-slate-600"><option>รูดร่วง</option><option>สดช่อ(ตะกร้า)</option></select>
+                </div>
+                <div>
+                  <label class="block text-sm font-medium mb-1">อำเภอ (จ.ลำพูน)</label>
+                  <select name="district" required class="w-full p-2.5 border rounded-lg dark:bg-slate-900 bg-white dark:border-slate-600">
+                    <option value="" disabled selected>เลือกอำเภอ...</option>
+                    <option>อำเภอเมืองลำพูน</option><option>อำเภอแม่ทา</option><option>อำเภอบ้านโฮ่ง</option><option>อำเภอลี้</option>
+                    <option>อำเภอทุ่งหัวช้าง</option><option>อำเภอป่าซาง</option><option>อำเภอบ้านธิ</option><option>อำเภอเวียงหนองล่อง</option>
+                  </select>
+                </div>
+                <div class="md:col-span-2 flex gap-2 mt-2">
+                  <button type="button" onclick="getLocation('s_lat', 's_lng')" class="px-6 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors whitespace-nowrap"><i class="fas fa-location-dot mr-2"></i>ดึงพิกัดปัจจุบัน</button>
+                  <input type="text" name="lat" id="s_lat" placeholder="Latitude" readonly class="flex-1 p-2 rounded border bg-white dark:bg-slate-900 dark:border-slate-600">
+                  <input type="text" name="lng" id="s_lng" placeholder="Longitude" readonly class="flex-1 p-2 rounded border bg-white dark:bg-slate-900 dark:border-slate-600">
+                </div>
+              </div>
+              <button type="submit" class="w-full py-4 bg-primary-600 text-white rounded-2xl font-bold shadow-lg hover:bg-primary-700 transition-all text-lg">บันทึกข้อมูลผลผลิตลงระบบ</button>
+            </form>
+          </div>
+        </section>
+
+        <section id="demandForm" class="page-view hidden animate-fade-in">
+          <div class="max-w-4xl mx-auto bg-white dark:bg-dark-card p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700">
+            <h2 class="text-2xl font-bold mb-6 border-b pb-4 text-blue-600"><i class="fas fa-store mr-2"></i> บันทึกความต้องการรับซื้อ (Demand)</h2>
+            <form onsubmit="handleFormSubmit(event, 'saveDemand')">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                <div><label class="block text-sm font-medium mb-1">ชื่อล้ง / สถานประกอบการ</label><input type="text" name="buyerName" id="d-name" required class="w-full p-2.5 rounded-lg border dark:bg-slate-800 border-slate-200 dark:border-slate-600 outline-none"></div>
+                <div><label class="block text-sm font-medium mb-1">รูปแบบการรับซื้อหลัก</label><select name="saleType" class="w-full p-2.5 border rounded-lg dark:bg-slate-800 bg-white dark:border-slate-600"><option>รูดร่วง</option><option>สดช่อ(ตะกร้า)</option></select></div>
+              </div>
+              <div class="mb-6">
+                <label class="block text-sm font-bold mb-3">ประมาณการความต้องการรับซื้อรายเดือน (กก.)</label>
+                <div class="grid grid-cols-3 md:grid-cols-6 gap-3" id="demand-month-inputs"></div>
+              </div>
+              
+              <div class="bg-slate-50 dark:bg-slate-800 p-4 rounded-xl mb-6 border border-slate-200 dark:border-slate-700">
+                <h3 class="font-bold mb-3 text-sm italic text-slate-500">ข้อมูลสถานที่รับซื้อ</h3>
+                <div class="mb-3">
+                  <label class="block text-sm font-medium mb-1">อำเภอ (จ.ลำพูน)</label>
+                  <select name="district" required class="w-full p-2.5 rounded-lg border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-600 outline-none">
+                    <option value="" disabled selected>เลือกอำเภอ...</option>
+                    <option>อำเภอเมืองลำพูน</option><option>อำเภอแม่ทา</option><option>อำเภอบ้านโฮ่ง</option><option>อำเภอลี้</option>
+                    <option>อำเภอทุ่งหัวช้าง</option><option>อำเภอป่าซาง</option><option>อำเภอบ้านธิ</option><option>อำเภอเวียงหนองล่อง</option>
+                  </select>
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" onclick="getLocation('d_lat', 'd_lng')" class="px-4 py-2 bg-blue-600 text-white rounded-lg whitespace-nowrap"><i class="fas fa-location-dot mr-2"></i>พิกัดร้าน</button>
+                  <input type="text" name="lat" id="d_lat" placeholder="Lat" readonly class="flex-1 p-2 rounded border bg-white dark:bg-slate-900 dark:border-slate-600">
+                  <input type="text" name="lng" id="d_lng" placeholder="Lng" readonly class="flex-1 p-2 rounded border bg-white dark:bg-slate-900 dark:border-slate-600">
+                </div>
+              </div>
+              <button type="submit" class="w-full py-4 bg-blue-600 text-white rounded-2xl font-bold shadow-lg hover:bg-blue-700 transition-all text-lg">บันทึกแผนการรับซื้อ</button>
+            </form>
+          </div>
+        </section>
+
+        <section id="priceForm" class="page-view hidden animate-fade-in">
+          <div class="max-w-xl mx-auto bg-white dark:bg-dark-card p-6 rounded-2xl shadow-sm border border-orange-100 dark:border-orange-900/50">
+            <h2 class="text-2xl font-bold mb-6 border-b pb-4 text-orange-600"><i class="fas fa-tags mr-2"></i> อัปเดตราคาซื้อประจำวัน</h2>
+            <form onsubmit="handleFormSubmit(event, 'savePrice')">
+              <div class="mb-4">
+                <label class="block text-sm font-medium mb-1">วันที่รับซื้อ</label>
+                <input type="date" name="buyDate" id="price-date" required class="w-full p-2.5 rounded-lg border dark:bg-slate-800 dark:border-slate-600">
+              </div>
+              <div class="grid grid-cols-2 gap-4 mb-4">
+                <div><label class="block text-sm font-medium mb-1">ชื่อล้ง</label><input type="text" name="buyerName" id="p-name" required class="w-full p-2.5 rounded-lg border dark:bg-slate-800 dark:border-slate-600 bg-slate-100 dark:bg-slate-700" readonly></div>
+                <div><label class="block text-sm font-medium mb-1">รูปแบบ</label><select name="saleType" class="w-full p-2.5 border rounded-lg dark:bg-slate-800 dark:border-slate-600"><option>รูดร่วง</option><option>สดช่อ(ตะกร้า)</option></select></div>
+              </div>
+              <div class="space-y-3 bg-orange-50 dark:bg-orange-950/20 p-4 rounded-xl border border-orange-200 dark:border-orange-900/50 mb-6">
+                <p class="font-bold text-orange-800 dark:text-orange-300 text-sm">ราคาแต่ละเกรด (บาท/กก.)</p>
+                <div class="grid grid-cols-2 gap-4">
+                  <div class="relative"><label class="text-xs font-bold text-slate-500">เกรด AA+A</label><input type="number" step="0.5" name="priceAA_A" placeholder="0.00" class="w-full p-2.5 pl-8 rounded-lg border dark:bg-slate-800 dark:border-slate-600"><span class="absolute left-3 bottom-2.5 text-slate-400">฿</span></div>
+                  <div class="relative"><label class="text-xs font-bold text-slate-500">เกรด AA</label><input type="number" step="0.5" name="priceAA" placeholder="0.00" class="w-full p-2.5 pl-8 rounded-lg border dark:bg-slate-800 dark:border-slate-600"><span class="absolute left-3 bottom-2.5 text-slate-400">฿</span></div>
+                  <div class="relative"><label class="text-xs font-bold text-slate-500">เกรด A</label><input type="number" step="0.5" name="priceA" placeholder="0.00" class="w-full p-2.5 pl-8 rounded-lg border dark:bg-slate-800 dark:border-slate-600"><span class="absolute left-3 bottom-2.5 text-slate-400">฿</span></div>
+                  <div class="relative"><label class="text-xs font-bold text-slate-500">เกรด B</label><input type="number" step="0.5" name="priceB" placeholder="0.00" class="w-full p-2.5 pl-8 rounded-lg border dark:bg-slate-800 dark:border-slate-600"><span class="absolute left-3 bottom-2.5 text-slate-400">฿</span></div>
+                  <div class="relative"><label class="text-xs font-bold text-slate-500">เกรด C</label><input type="number" step="0.5" name="priceC" placeholder="0.00" class="w-full p-2.5 pl-8 rounded-lg border dark:bg-slate-800 dark:border-slate-600"><span class="absolute left-3 bottom-2.5 text-slate-400">฿</span></div>
+                </div>
+              </div>
+              <button type="submit" class="w-full py-4 bg-orange-500 text-white rounded-2xl font-bold shadow-lg hover:bg-orange-600 transition-all text-lg"><i class="fab fa-telegram-plane mr-2"></i>ประกาศราคาลงกลุ่ม Telegram</button>
+            </form>
+          </div>
+        </section>
+
+        <section id="announcementForm" class="page-view hidden animate-fade-in">
+          <div class="max-w-2xl mx-auto bg-white dark:bg-dark-card p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700">
+            <h2 class="text-2xl font-bold mb-6 border-b pb-4 text-primary-600"><i class="fas fa-bullhorn mr-2"></i> ส่งประกาศสถานการณ์</h2>
+            <p class="text-slate-500 mb-6 text-sm">ประกาศจะแสดงบนหน้า Dashboard ของทุกคน และส่งเข้ากลุ่ม Telegram อัตโนมัติ</p>
+            <form onsubmit="handleFormSubmit(event, 'saveAnnouncement')">
+              <div class="mb-4">
+                <label class="block text-sm font-medium mb-1">หมวดหมู่</label>
+                <select name="category" class="w-full p-3 border rounded-xl dark:bg-slate-700 dark:border-slate-600 outline-none">
+                  <option>โรคระบาด</option><option>การพยากรณ์อากาศ</option><option>ภัยพิบัติ</option><option>การดูแลลำไย</option><option>อื่นๆ</option>
+                </select>
+              </div>
+              <div class="mb-6">
+                <label class="block text-sm font-medium mb-1">ข้อความประกาศ</label>
+                <textarea name="message" required rows="4" class="w-full p-3 border rounded-xl dark:bg-slate-700 dark:border-slate-600 outline-none" placeholder="พิมพ์รายละเอียดสถานการณ์..."></textarea>
+              </div>
+              <input type="hidden" name="author" id="ann-author">
+              <button type="submit" class="w-full py-4 bg-primary-600 text-white rounded-2xl font-bold hover:bg-primary-700 shadow-lg text-lg"><i class="fab fa-telegram-plane mr-2"></i> กระจายประกาศสถานการณ์</button>
+            </form>
+          </div>
+        </section>
+
+        <section id="adminPanel" class="page-view hidden animate-fade-in">
+          <div class="max-w-6xl mx-auto space-y-6">
+            
+            <div class="flex flex-wrap gap-2 mb-4 border-b dark:border-slate-700 pb-2">
+              <button onclick="switchAdminTab('tab-data')" id="btn-tab-data" class="admin-tab-btn px-4 py-2 bg-primary-100 text-primary-700 font-bold rounded-t-lg"><i class="fas fa-database mr-2"></i>จัดการข้อมูลระบบ</button>
+              <button onclick="switchAdminTab('tab-export')" id="btn-tab-export" class="admin-tab-btn px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-t-lg"><i class="fas fa-info-circle mr-2"></i>เกี่ยวกับฐานข้อมูล</button>
+            </div>
+
+            <div id="tab-data" class="admin-tab-content block bg-white dark:bg-dark-card p-6 rounded-2xl shadow-sm border dark:border-slate-700">
+              <div class="flex flex-wrap justify-between items-center mb-4 gap-4">
+                <div class="flex items-center gap-3">
+                  <label class="font-bold text-slate-600 dark:text-slate-300">เลือกตารางข้อมูล:</label>
+                  <select id="adminSheetSelect" onchange="loadAdminTableData()" class="p-2 border rounded-lg dark:bg-slate-700 dark:border-slate-600 outline-none font-medium">
+                    <option value="users">👥 ผู้ใช้งานระบบ (Users)</option>
+                    <option value="supply">🚜 ผลผลิต (Supply)</option>
+                    <option value="demand">🏭 ความต้องการ (Demand)</option>
+                    <option value="prices">💰 ราคา (Prices)</option>
+                  </select>
+                </div>
+                <button id="btn-admin-add" onclick="Swal.fire('แจ้งเตือน', 'กรุณาเพิ่มข้อมูลผ่านระบบฐานข้อมูล Supabase โดยตรงเพื่อความปลอดภัย', 'info')" class="px-4 py-2 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-bold shadow hover:bg-slate-300 hidden"><i class="fas fa-plus mr-2"></i>เพิ่มข้อมูล</button>
+              </div>
+
+              <div class="table-container bg-slate-50 dark:bg-slate-800/50 rounded-xl border dark:border-slate-700 max-h-[60vh] overflow-y-auto">
+                <table class="w-full text-sm text-left">
+                  <thead id="admin-table-head" class="text-xs uppercase bg-slate-200 dark:bg-slate-700 font-bold text-slate-600 dark:text-slate-300 sticky top-0">
+                    </thead>
+                  <tbody id="admin-table-body">
+                    <tr><td class="p-4 text-center text-slate-500 italic">กำลังโหลดข้อมูล...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="text-xs text-slate-400 mt-2">* หมายเหตุ: การแก้ไขโครงสร้างฐานข้อมูลขั้นสูง แนะนำให้ใช้เครื่องมือ Table Editor บน Supabase Dashboard</p>
+            </div>
+
+            <div id="tab-export" class="admin-tab-content hidden bg-white dark:bg-dark-card p-6 rounded-2xl shadow-sm border dark:border-slate-700">
+              <h3 class="font-bold mb-6 text-blue-600 text-lg"><i class="fas fa-cloud mr-2"></i>ระบบคลาวด์ Supabase</h3>
+              <div class="p-6 bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-100 dark:border-blue-800">
+                <p class="mb-4">ระบบนี้ได้ทำการอัปเกรดฐานข้อมูลไปยัง <strong>Supabase (PostgreSQL)</strong> เรียบร้อยแล้ว ซึ่งรองรับข้อมูลได้ระดับหลักล้านแถวอย่างมีประสิทธิภาพ</p>
+                <p class="text-sm text-slate-500 dark:text-slate-400">หากต้องการ Export ข้อมูลเป็นไฟล์ CSV หรือ Excel กรุณาเข้าสู่ระบบผ่าน <a href="https://supabase.com" target="_blank" class="text-blue-600 font-bold underline">Supabase Dashboard</a> เพื่อดาวน์โหลดข้อมูลโดยตรง ซึ่งจะมีความเสถียรและรวดเร็วกว่าการดึงข้อมูลผ่านหน้าเว็บ</p>
+              </div>
+            </div>
+
+          </div>
+        </section>
+
+        <section id="telegramGuide" class="page-view hidden animate-fade-in">
+          <div class="max-w-2xl mx-auto bg-white dark:bg-dark-card p-8 rounded-2xl shadow-sm border border-blue-100 dark:border-blue-900">
+            <div class="text-center mb-8">
+              <i class="fab fa-telegram text-6xl text-blue-500 mb-4"></i>
+              <h2 class="text-2xl font-bold">คู่มือการรับแจ้งเตือนราคา</h2>
+            </div>
+            <div class="space-y-6">
+              <div class="flex gap-4">
+                <div class="w-10 h-10 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center shrink-0 font-bold">1</div>
+                <div><h3 class="font-bold mb-1">ดาวน์โหลดแอป Telegram</h3><p class="text-sm text-slate-500">ติดตั้งแอปพลิเคชัน Telegram ได้ทั้ง iOS, Android หรือใช้งานผ่านเว็บ</p></div>
+              </div>
+              <div class="flex gap-4">
+                <div class="w-10 h-10 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center shrink-0 font-bold">2</div>
+                <div><h3 class="font-bold mb-1">เข้าร่วมกลุ่มรับข่าวสาร</h3><p class="text-sm text-slate-500">เพื่อรับการแจ้งเตือนราคากลางรายวันและประกาศสำคัญต่างๆ ในพื้นที่</p></div>
+              </div>
+              <div class="flex gap-4 border-l-2 border-dashed border-blue-200 ml-5 pl-7 pb-4">
+                <a href="https://t.me/YOUR_GROUP_LINK" target="_blank" class="px-6 py-3 bg-blue-500 text-white rounded-xl font-bold shadow-md hover:bg-blue-600 transition-all flex items-center gap-2"><i class="fas fa-external-link-alt"></i> เข้าร่วมกลุ่มรับราคาตอนนี้</a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+    
+    <footer class="bg-white dark:bg-dark-card text-center p-4 text-xs text-slate-500 dark:text-slate-400 border-t border-slate-100 dark:border-slate-700 z-30">
+      ร่วมกันพัฒนาโดย Lamphun Next Team | สำนักงานเกษตรจังหวัดลำพูน & TuckyBear
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+  
+</body>
+</html>
